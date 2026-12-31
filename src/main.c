@@ -12,12 +12,14 @@ void flint_register_globals(JSContext *ctx);
 static char *read_file(const char *path, size_t *out_len) {
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
-    fseek(f, 0, SEEK_END);
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
     long len = ftell(f);
-    fseek(f, 0, SEEK_SET);
+    if (len < 0 || len > 16 * 1024 * 1024) { fclose(f); return NULL; }
+    if (fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
     char *buf = malloc((size_t)len + 1);
     if (!buf) { fclose(f); return NULL; }
     size_t read_bytes = fread(buf, 1, (size_t)len, f);
+    if (ferror(f)) { free(buf); fclose(f); return NULL; }
     buf[read_bytes] = '\0';
     fclose(f);
     if (out_len) *out_len = read_bytes;
@@ -35,10 +37,6 @@ int main(int argc, char **argv) {
             g_perms.read_scope = argv[i] + 13;
         } else if (strcmp(argv[i], "--allow-env") == 0) {
             g_perms.allow_env = true;
-        } else if (strcmp(argv[i], "--allow-write") == 0) {
-            g_perms.allow_write = true;
-        } else if (strcmp(argv[i], "--allow-net") == 0) {
-            g_perms.allow_net = true;
         } else if (strcmp(argv[i], "run") == 0 && i + 1 < argc) {
             script = argv[++i];
         } else {
@@ -47,23 +45,34 @@ int main(int argc, char **argv) {
     }
 
     if (!script) {
-        fprintf(stderr, "Usage: flint [options] run <script.js|ts>\n");
-        fprintf(stderr, "  --allow-read[=path]   Allow filesystem reads\n");
-        fprintf(stderr, "  --allow-write         Allow filesystem writes\n");
-        fprintf(stderr, "  --allow-env           Allow environment variable reads\n");
-        fprintf(stderr, "  --allow-net           Allow network access\n");
+        fprintf(stderr, "Usage: flint [--allow-read[=path]] [--allow-env] run <script.js>\n");
+        fprintf(stderr, "  --allow-read[=path]   Allow Flint.fs.readText; optional canonical directory scope\n");
+        fprintf(stderr, "  --allow-env           Allow Flint.env.get\n");
         return 1;
     }
 
     size_t len = 0;
     char *code = read_file(script, &len);
     if (!code) {
-        fprintf(stderr, "flint: cannot open '%s'\n", script);
+        fprintf(stderr, "flint: cannot read '%s' (missing, unreadable, or larger than 16 MiB)\n", script);
         return 1;
     }
 
     JSRuntime *rt = JS_NewRuntime();
+    if (!rt) {
+        fprintf(stderr, "flint: unable to create JavaScript runtime\n");
+        free(code);
+        return 1;
+    }
+    JS_SetMemoryLimit(rt, 64 * 1024 * 1024);
+    JS_SetMaxStackSize(rt, 512 * 1024);
     JSContext *ctx = JS_NewContext(rt);
+    if (!ctx) {
+        fprintf(stderr, "flint: unable to create JavaScript context\n");
+        free(code);
+        JS_FreeRuntime(rt);
+        return 1;
+    }
 
     js_std_init_handlers(rt);
     js_init_module_std(ctx, "std");
