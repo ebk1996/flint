@@ -65,3 +65,56 @@ jobs:
           name: source-archive-inspection
           path: archive-inspection/
           if-no-files-found: error
+
+  promote-source:
+    name: Create review branch with Flint source tree
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: inspect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: Extract Flint source without executing it
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import shutil
+          archive = Path("flint-runtime-mvp.zip")
+          with ZipFile(archive) as zf:
+              for info in zf.infolist():
+                  name = info.filename.replace(chr(92), "/")
+                  parts = PurePosixPath(name).parts
+                  if name.startswith("/") or ".." in parts or not parts or parts[0] != "flint":
+                      raise SystemExit(f"Unsafe or unexpected member: {name}")
+                  relative = Path(*parts[1:])
+                  if not relative.parts:
+                      continue
+                  if relative.as_posix() == "README.md":
+                      target = Path("docs/archive-reference/FLINT-README.md")
+                  else:
+                      target = relative
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  if target.exists():
+                      raise SystemExit(f"Refusing to overwrite existing source: {target}")
+                  with zf.open(info) as src, target.open("wb") as dst:
+                      shutil.copyfileobj(src, dst)
+          Path("docs/QUICKJS-DEPENDENCY.md").write_text(
+              "# Flint QuickJS dependency\n\n"
+              "The source archive Makefile expects QuickJS-ng source files under third_party/quickjs, "
+              "but the archive does not include that dependency. The runtime cannot be built until "
+              "a reviewed, version-pinned QuickJS-ng source dependency is supplied. Do not download "
+              "an unpinned archive or silently replace it with a different QuickJS fork.\n"
+          )
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BRANCH="automation/flint-source-extract-${GITHUB_RUN_ID}"
+          git checkout -b "$BRANCH"
+          git add Makefile examples src docs
+          git commit -m "Extract Flint MVP source snapshot for review"
+          git push origin "$BRANCH"
