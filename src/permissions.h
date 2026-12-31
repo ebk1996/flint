@@ -5,10 +5,8 @@
 
 typedef struct {
     bool allow_read;
-    bool allow_write;
     bool allow_env;
-    bool allow_net;
-    const char *read_scope;   /* Optional prefix restriction (e.g. "./data") */
+    const char *read_scope; /* Canonical directory boundary, not a string prefix. */
 } FlintPermissions;
 
 extern FlintPermissions g_perms;
