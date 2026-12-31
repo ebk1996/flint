@@ -6,7 +6,7 @@ LDLIBS += -lm -ldl -lpthread
 QJS_SRC := third_party/quickjs/quickjs.c \
            third_party/quickjs/libregexp.c \
            third_party/quickjs/libunicode.c \
-           third_party/quickjs/cutils.c \
+           third_party/quickjs/dtoa.c \
            third_party/quickjs/quickjs-libc.c
 
 .PHONY: all quickjs clean test
