@@ -1,6 +1,6 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
-CFLAGS += -Ithird_party/quickjs -DCONFIG_VERSION='"flint-0.1"'
+CFLAGS += -Ithird_party/quickjs -D_GNU_SOURCE -DCONFIG_VERSION='"flint-0.1"'
 LDFLAGS ?=
 LDLIBS += -lm -ldl -lpthread
 QJS_SRC := third_party/quickjs/quickjs.c \
