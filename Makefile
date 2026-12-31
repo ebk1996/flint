@@ -13,7 +13,7 @@ QJS_SRC := third_party/quickjs/quickjs.c \
 all: flint
 
 quickjs:
-	./scripts/fetch-quickjs.sh
+	bash scripts/fetch-quickjs.sh
 
 flint: quickjs src/main.c src/flint_fs.c src/permissions.h
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ src/main.c src/flint_fs.c $(QJS_SRC) $(LDLIBS)
