@@ -1,14 +1,25 @@
-CC ?= gcc
-CFLAGS := -O2 -Wall -Ithird_party/quickjs -DCONFIG_VERSION=\"flint-0.1\"
+CC ?= cc
+CFLAGS ?= -O2 -Wall -Wextra -Wpedantic
+CFLAGS += -Ithird_party/quickjs -DCONFIG_VERSION=\\"flint-0.1\\"
+LDFLAGS ?=
+LDLIBS += -lm -ldl -lpthread
 QJS_SRC := third_party/quickjs/quickjs.c \
            third_party/quickjs/libregexp.c \
            third_party/quickjs/libunicode.c \
            third_party/quickjs/cutils.c \
            third_party/quickjs/quickjs-libc.c
 
-flint: src/main.c src/flint_fs.c $(QJS_SRC)
-	$(CC) $(CFLAGS) -o $@ $^ -lm -ldl -lpthread
-	strip $@
+.PHONY: all quickjs clean test
+all: flint
+
+quickjs:
+	./scripts/fetch-quickjs.sh
+
+flint: quickjs src/main.c src/flint_fs.c src/permissions.h
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ src/main.c src/flint_fs.c $(QJS_SRC) $(LDLIBS)
+
+test: flint
+	bash tests/smoke.sh
 
 clean:
 	rm -f flint
